@@ -1,1 +1,1 @@
-rootProject.name = "dine-core"
+rootProject.name = "DineCore"
