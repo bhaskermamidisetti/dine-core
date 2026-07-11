@@ -1,11 +1,12 @@
-package com.dinecore
+package com.dinecore.apis
 
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
 
 @SpringBootApplication
-class DineCoreApplication
+class DineCoreApisApplication
 
 fun main(args: Array<String>) {
-    runApplication<DineCoreApplication>(*args)
+    runApplication<DineCoreApisApplication>(*args)
 }
+
