@@ -20,8 +20,5 @@
         "PORT": "3000"
       }
     }
-  ],
-  "build": {
-    "builder": "docker"
-  }
+  ]
 }
