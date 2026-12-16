@@ -1,7 +1,27 @@
 server:
   port: 8080
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
 
 spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/dinecore}
+    username: ${DB_USER:dinecore}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    locations: classpath:db/migration
   mvc:
     pathmatch:
       matching-strategy: ANT_PATH_MATCHER
+
+dine:
+  restaurant-name: ${RESTAURANT_NAME:DineCore}
+  bootstrap-admin:
+    user-id: ${BOOTSTRAP_ADMIN_USER_ID:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    display-name: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:Restaurant Admin}
