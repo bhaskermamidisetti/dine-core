@@ -1,5 +1,8 @@
 import React, { FormEvent, useCallback, useEffect, useState } from 'react';
-import { api, ApiError, AttendanceRecord, AuthUser, jsonBody, StaffUser, UserRole } from './api';
+import { api, ApiError, jsonBody } from './api';
+import type { AuthUser } from './features/login';
+import type { AttendanceRecord, StaffUser, UserRole } from './features/employeeTracking';
+import Orders from './features/orders';
 
 interface RestaurantConfig {
   restaurantName: string;
@@ -109,15 +112,18 @@ export default function App() {
         {loading ? (
           <div className="loading-card">Loading your workspace…</div>
         ) : user ? (
-          <Dashboard
-            user={user}
-            attendance={attendance}
-            staff={staff}
-            adminAttendance={adminAttendance}
-            busy={busy}
-            onAction={runAction}
-            onRefresh={refresh}
-          />
+          <>
+            <Dashboard
+              user={user}
+              attendance={attendance}
+              staff={staff}
+              adminAttendance={adminAttendance}
+              busy={busy}
+              onAction={runAction}
+              onRefresh={refresh}
+            />
+            <Orders />
+          </>
         ) : (
           <Login
             restaurantName={restaurantName}

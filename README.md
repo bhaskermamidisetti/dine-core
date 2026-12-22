@@ -31,7 +31,7 @@ $env:DB_PASSWORD = "<your-local-database-password>"
 $env:BOOTSTRAP_ADMIN_USER_ID = "admin"
 $env:BOOTSTRAP_ADMIN_PASSWORD = "<a-password-of-at-least-12-characters>"
 $env:RESTAURANT_NAME = "Your Restaurant"
-gradle :apis:bootRun
+gradle :features:bootRun
 ```
 
 The configured PostgreSQL database must already exist. The default JDBC URL is `jdbc:postgresql://localhost:5432/dinecore`; set `DATABASE_URL` to override it. The first admin is created only when no admin account exists. Startup never resets an existing admin password. If bootstrap credentials are omitted, the API logs a warning and no user can sign in until an admin is provisioned.
@@ -43,7 +43,7 @@ Admins can create employee/admin accounts, change roles and active status, reset
 ## Deployment to Railway (summary)
 
 - Added Docker-based deployment and Railway configuration:
-  - Root Dockerfile: multi-stage build that builds the frontend (Vite) and the backend (apis module), copies frontend/dist into apis/src/main/resources/static, and produces a runnable Spring Boot jar.
+  - Root Dockerfile: multi-stage build that builds the frontend (Vite) and the backend (features module), copies frontend/dist into features/src/main/resources/static, and produces a runnable Spring Boot jar.
   - frontend/Dockerfile: static-site Dockerfile (nginx) for optional separate frontend deployment.
   - railway.json: simplified to allow Railway auto-detection (removed custom build block).
   - Procfile and .dockerignore files added for local/dev convenience.

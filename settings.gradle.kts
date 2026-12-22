@@ -1,5 +1,5 @@
 rootProject.name = "dine-core"
 
-include("apis")
+include("features")
 include("database")
 include("frontend")
