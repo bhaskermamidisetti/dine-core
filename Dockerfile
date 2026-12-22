@@ -12,15 +12,15 @@ RUN npm run build
 FROM gradle:8.6-jdk17 AS build
 WORKDIR /home/gradle/project
 COPY --chown=gradle:gradle . .
-# Copy built frontend static files into apis resources so Spring Boot serves them
-COPY --from=node-build /app/frontend/dist ./apis/src/main/resources/static
-# Build the apis module jar
-RUN gradle clean :apis:bootJar --no-daemon
+# Copy built frontend static files into features resources so Spring Boot serves them
+COPY --from=node-build /app/frontend/dist ./features/src/main/resources/static
+# Build the features module jar
+RUN gradle clean :features:bootJar --no-daemon
 
 # 3) Runtime image
 FROM eclipse-temurin:17-jre-jammy
 WORKDIR /app
-COPY --from=build /home/gradle/project/apis/build/libs/*.jar app.jar
+COPY --from=build /home/gradle/project/features/build/libs/*.jar app.jar
 EXPOSE 8080
 ENV JAVA_OPTS=""
 ENTRYPOINT ["sh","-c","java $JAVA_OPTS -jar /app/app.jar"]
