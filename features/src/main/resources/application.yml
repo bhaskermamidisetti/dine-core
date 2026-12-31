@@ -1,0 +1,91 @@
+server:
+  port: 8080
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
+
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/dinecore}
+    username: ${DB_USER:dinecore}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    locations: classpath:db/migration
+  mvc:
+    pathmatch:
+      matching-strategy: ANT_PATH_MATCHER
+
+dine:
+  restaurant-name: ${RESTAURANT_NAME:DineCore}
+  bootstrap-admin:
+    user-id: ${BOOTSTRAP_ADMIN_USER_ID:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    display-name: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:Restaurant Admin}
+  queries:
+    users:
+      find-by-user-id: "SELECT id, user_id, display_name, role, active, created_at FROM app_users WHERE user_id = ?"
+      find-by-id: "SELECT id, user_id, display_name, role, active, created_at FROM app_users WHERE id = ?"
+      find-account-by-user-id: |
+        SELECT id, user_id, display_name, role, active, created_at, password_hash
+        FROM app_users
+        WHERE user_id = ?
+      list-all: |
+        SELECT id, user_id, display_name, role, active, created_at
+        FROM app_users
+        ORDER BY display_name, user_id
+      insert: |
+        INSERT INTO app_users (user_id, display_name, password_hash, role)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT (user_id) DO NOTHING
+      update-role: "UPDATE app_users SET role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+      update-active: "UPDATE app_users SET active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+      update-password: "UPDATE app_users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+      count-active-admins: "SELECT COUNT(*) FROM app_users WHERE role = 'ADMIN' AND active = TRUE"
+      count-admins: "SELECT COUNT(*) FROM app_users WHERE role = 'ADMIN'"
+    attendance:
+      check-in: |
+        INSERT INTO attendance_records (user_id)
+        SELECT ?
+        WHERE NOT EXISTS (
+          SELECT 1 FROM attendance_records WHERE user_id = ? AND checked_out_at IS NULL
+        )
+        ON CONFLICT DO NOTHING
+      has-open-record: |
+        SELECT EXISTS(
+          SELECT 1 FROM attendance_records WHERE user_id = ? AND checked_out_at IS NULL
+        )
+      check-out: |
+        UPDATE attendance_records
+        SET checked_out_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND checked_out_at IS NULL
+      find-own: |
+        SELECT a.id, u.user_id, u.display_name, a.checked_in_at, a.checked_out_at
+        FROM attendance_records a
+        JOIN app_users u ON u.id = a.user_id
+        WHERE a.user_id = ?
+        ORDER BY a.checked_in_at DESC
+      find-all: |
+        SELECT a.id, u.user_id, u.display_name, a.checked_in_at, a.checked_out_at
+        FROM attendance_records a
+        JOIN app_users u ON u.id = a.user_id
+        ORDER BY a.checked_in_at DESC
+      find-by-id: |
+        SELECT a.id, a.user_id AS user_db_id, u.user_id, u.display_name, a.checked_in_at, a.checked_out_at
+        FROM attendance_records a
+        JOIN app_users u ON u.id = a.user_id
+        WHERE a.id = ?
+      has-other-open-record: |
+        SELECT EXISTS(
+          SELECT 1 FROM attendance_records
+          WHERE user_id = (SELECT id FROM app_users WHERE user_id = ?)
+            AND id <> ? AND checked_out_at IS NULL
+        )
+      update: |
+        UPDATE attendance_records
+        SET checked_in_at = ?, checked_out_at = ?
+        WHERE id = ?
+      delete: "DELETE FROM attendance_records WHERE id = ?"
