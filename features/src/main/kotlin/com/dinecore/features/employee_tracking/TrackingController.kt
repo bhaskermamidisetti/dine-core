@@ -1,33 +1,26 @@
 package com.dinecore.features.employee_tracking
 
-import com.dinecore.features.login.AppUser
+import com.dinecore.features.login.ActiveRequest
+import com.dinecore.features.login.AttendanceUpdateRequest
+import com.dinecore.features.login.CreateUserRequest
+import com.dinecore.features.login.PasswordRequest
+import com.dinecore.features.login.RoleRequest
 import com.dinecore.features.login.UserService
-import com.dinecore.features.login.UserRole
+import com.dinecore.features.util.map
+import com.dinecore.features.util.toResponseEntity
 import jakarta.validation.Valid
-import jakarta.validation.constraints.NotBlank
-import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
-import org.springframework.web.bind.annotation.PathVariable
 
-data class CreateUserRequest(
-    @field:NotBlank @field:Size(max = 80) val userId: String,
-    @field:NotBlank @field:Size(max = 160) val displayName: String,
-    @field:Size(min = 12, max = 72) val password: String,
-    val role: UserRole
-)
-data class RoleRequest(val role: UserRole)
-data class ActiveRequest(val active: Boolean)
-data class PasswordRequest(@field:Size(min = 12, max = 72) val password: String)
-data class AttendanceUpdateRequest(val checkedInAt: java.time.Instant, val checkedOutAt: java.time.Instant?)
 @RestController
 @RequestMapping("/api")
 class TrackingController(
@@ -35,59 +28,58 @@ class TrackingController(
     private val attendance: AttendanceService
 ) {
     @GetMapping("/attendance")
-    fun ownAttendance(authentication: Authentication): List<AttendanceRecord> =
-        attendance.listOwn(authentication.name)
+    fun ownAttendance(authentication: Authentication): ResponseEntity<Any> =
+        attendance.listOwn(authentication.name).toResponseEntity()
 
     @PostMapping("/attendance/check-in")
-    fun checkIn(authentication: Authentication): AttendanceRecord = attendance.checkIn(authentication.name)
+    fun checkIn(authentication: Authentication): ResponseEntity<Any> =
+        attendance.checkIn(authentication.name).toResponseEntity()
 
     @PostMapping("/attendance/check-out")
-    fun checkOut(authentication: Authentication): AttendanceRecord = attendance.checkOut(authentication.name)
+    fun checkOut(authentication: Authentication): ResponseEntity<Any> =
+        attendance.checkOut(authentication.name).toResponseEntity()
 
     @GetMapping("/admin/users")
-    fun listUsers(): List<AppUser> = users.listUsers()
+    fun listUsers(): ResponseEntity<Any> = users.listUsers().toResponseEntity()
 
     @PostMapping("/admin/users")
-    fun createUser(@Valid @RequestBody request: CreateUserRequest): AppUser =
-        users.createUser(request.userId, request.displayName, request.password, request.role)
+    fun createUser(@Valid @RequestBody request: CreateUserRequest): ResponseEntity<Any> =
+        users.createUser(request.userId, request.displayName, request.password, request.role).toResponseEntity()
 
     @PatchMapping("/admin/users/{id}/role")
-    fun updateRole(@PathVariable id: Long, @RequestBody request: RoleRequest): Map<String, String> {
+    fun updateRole(@PathVariable id: Long, @RequestBody request: RoleRequest): ResponseEntity<Any> =
         users.updateRole(id, request.role)
-        return mapOf("message" to "User role updated")
-    }
+            .map { mapOf("message" to "User role updated") }
+            .toResponseEntity()
 
     @PatchMapping("/admin/users/{id}/active")
-    fun updateActive(@PathVariable id: Long, @RequestBody request: ActiveRequest): Map<String, String> {
+    fun updateActive(@PathVariable id: Long, @RequestBody request: ActiveRequest): ResponseEntity<Any> =
         users.updateActive(id, request.active)
-        return mapOf("message" to "User status updated")
-    }
+            .map { mapOf("message" to "User status updated") }
+            .toResponseEntity()
 
     @PutMapping("/admin/users/{id}/password")
     fun resetPassword(
         @PathVariable id: Long,
         @Valid @RequestBody request: PasswordRequest
-    ): Map<String, String> {
+    ): ResponseEntity<Any> =
         users.resetPassword(id, request.password)
-        return mapOf("message" to "Password updated")
-    }
+            .map { mapOf("message" to "Password updated") }
+            .toResponseEntity()
 
     @GetMapping("/admin/attendance")
-    fun listAllAttendance(): List<AttendanceRecord> = attendance.listAll()
+    fun listAllAttendance(): ResponseEntity<Any> = attendance.listAll().toResponseEntity()
 
     @PatchMapping("/admin/attendance/{id}")
     fun updateAttendance(
         @PathVariable id: Long,
         @Valid @RequestBody request: AttendanceUpdateRequest
-    ): Map<String, String> {
+    ): ResponseEntity<Any> =
         attendance.updateRecord(id, request.checkedInAt, request.checkedOutAt)
-        return mapOf("message" to "Attendance updated")
-    }
+            .map { mapOf("message" to "Attendance updated") }
+            .toResponseEntity()
 
     @DeleteMapping("/admin/attendance/{id}")
-    fun deleteAttendance(@PathVariable id: Long): ResponseEntity<Void> {
-        attendance.deleteRecord(id)
-        return ResponseEntity.noContent().build()
-    }
-
+    fun deleteAttendance(@PathVariable id: Long): ResponseEntity<Any> =
+        attendance.deleteRecord(id).toResponseEntity()
 }

@@ -38,7 +38,7 @@ The configured PostgreSQL database must already exist. The default JDBC URL is `
 
 Run the frontend separately with `npm --prefix frontend run dev`; Vite proxies `/api`, `/greet`, and `/health` to the API on port 8080. For deployment, configure `DATABASE_URL` (as a JDBC URL), `DB_USER`, `DB_PASSWORD`, `BOOTSTRAP_ADMIN_USER_ID`, `BOOTSTRAP_ADMIN_PASSWORD`, and optionally `RESTAURANT_NAME` in the service environment. Enable `SESSION_COOKIE_SECURE=true` when serving the application over HTTPS. Do not commit credentials.
 
-Admins can create employee/admin accounts, change roles and active status, reset passwords, and view/edit/delete attendance records. Employees can only view their own attendance and check themselves in or out. Passwords must be at least 12 characters; BCrypt passwords are limited to 72 UTF-8 bytes. Login uses a session cookie and CSRF protection.
+Admins can create employee/admin accounts, change roles and active status, reset passwords, and view/edit/delete attendance records. Employees can only view their own attendance and check themselves in or out. Passwords must be at least 12 characters; BCrypt passwords are limited to 72 UTF-8 bytes. Login uses a session cookie and CSRF protection. Repository SQL is kept in `apis/src/main/resources/application.yml` under `dine.queries`; service operations return typed `Outcome` success/error values that the API maps to HTTP responses.
 
 ## Deployment to Railway (summary)
 

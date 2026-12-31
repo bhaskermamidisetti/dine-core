@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:dinecore-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:mem:dinecore-test;MODE=PostgreSQL
     username: sa
     password:
     driver-class-name: org.h2.Driver
@@ -17,3 +17,15 @@ dine:
     user-id: test-admin
     password: test-admin-password-12
     display-name: Test Admin
+  queries:
+    users:
+      insert: |
+        INSERT INTO app_users (user_id, display_name, password_hash, role)
+        VALUES (?, ?, ?, ?)
+    attendance:
+      check-in: |
+        INSERT INTO attendance_records (user_id)
+        SELECT ?
+        WHERE NOT EXISTS (
+          SELECT 1 FROM attendance_records WHERE user_id = ? AND checked_out_at IS NULL
+        )

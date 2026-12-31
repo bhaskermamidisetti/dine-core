@@ -1,6 +1,6 @@
 package com.dinecore.features.login
 
-import com.dinecore.features.login.UserService
+import com.dinecore.features.util.Outcome
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.ApplicationRunner
@@ -25,6 +25,11 @@ class BootstrapAdminConfiguration {
         require(userId.isNotBlank() && password.isNotBlank()) {
             "Both BOOTSTRAP_ADMIN_USER_ID and BOOTSTRAP_ADMIN_PASSWORD must be configured"
         }
-        users.provisionFirstAdmin(userId.trim(), displayName.trim(), password)
+        when (val result = users.provisionFirstAdmin(userId.trim(), displayName.trim(), password)) {
+            is Outcome.Success -> Unit
+            is Outcome.Failure -> throw IllegalStateException(
+                "Could not provision bootstrap admin: ${result.error.message}"
+            )
+        }
     }
 }

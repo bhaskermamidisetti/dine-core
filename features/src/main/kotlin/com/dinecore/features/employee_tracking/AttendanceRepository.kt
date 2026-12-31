@@ -1,4 +1,6 @@
 package com.dinecore.features.employee_tracking
+
+import com.dinecore.features.config.QueryConfiguration
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.stereotype.Repository
@@ -6,7 +8,10 @@ import java.sql.Timestamp
 import java.time.Instant
 
 @Repository
-class AttendanceRepository(private val jdbc: JdbcTemplate) {
+class AttendanceRepository(
+    private val jdbc: JdbcTemplate,
+    private val queries: QueryConfiguration
+) {
     private val recordMapper = RowMapper<AttendanceRecord> { rs, _ ->
         AttendanceRecord(
             id = rs.getLong("id"),
@@ -18,72 +23,38 @@ class AttendanceRepository(private val jdbc: JdbcTemplate) {
     }
 
     fun checkIn(userDbId: Long): Int =
-        jdbc.update("INSERT INTO attendance_records (user_id) VALUES (?)", userDbId)
+        jdbc.update(queries.attendance.checkIn, userDbId, userDbId)
 
     fun hasOpenRecord(userDbId: Long): Boolean =
-        jdbc.queryForObject(
-            "SELECT EXISTS(SELECT 1 FROM attendance_records WHERE user_id = ? AND checked_out_at IS NULL)",
-            Boolean::class.java,
-            userDbId
-        ) ?: false
+        jdbc.queryForObject(queries.attendance.hasOpenRecord, Boolean::class.java, userDbId) ?: false
 
     fun checkOut(userDbId: Long): Int =
-        jdbc.update(
-            """
-                UPDATE attendance_records
-                SET checked_out_at = CURRENT_TIMESTAMP
-                WHERE user_id = ? AND checked_out_at IS NULL
-            """.trimIndent(),
-            userDbId
-        )
+        jdbc.update(queries.attendance.checkOut, userDbId)
 
     fun findOwn(userDbId: Long): List<AttendanceRecord> =
-        jdbc.query(
-            """
-                SELECT a.id, u.user_id, u.display_name, a.checked_in_at, a.checked_out_at
-                FROM attendance_records a
-                JOIN app_users u ON u.id = a.user_id
-                WHERE a.user_id = ?
-                ORDER BY a.checked_in_at DESC
-            """.trimIndent(),
-            recordMapper,
-            userDbId
-        )
+        jdbc.query(queries.attendance.findOwn, recordMapper, userDbId)
 
     fun findAll(): List<AttendanceRecord> =
-        jdbc.query(
-            """
-                SELECT a.id, u.user_id, u.display_name, a.checked_in_at, a.checked_out_at
-                FROM attendance_records a
-                JOIN app_users u ON u.id = a.user_id
-                ORDER BY a.checked_in_at DESC
-            """.trimIndent(),
-            recordMapper
-        )
+        jdbc.query(queries.attendance.findAll, recordMapper)
 
     fun findById(id: Long): AttendanceRecord? =
-        jdbc.query(
-            """
-                SELECT a.id, u.user_id, u.display_name, a.checked_in_at, a.checked_out_at
-                FROM attendance_records a
-                JOIN app_users u ON u.id = a.user_id
-                WHERE a.id = ?
-            """.trimIndent(),
-            recordMapper,
-            id
-        ).firstOrNull()
+        jdbc.query(queries.attendance.findById, recordMapper, id).firstOrNull()
+
+    fun hasOtherOpenRecord(userId: String, recordId: Long): Boolean =
+        jdbc.queryForObject(
+            queries.attendance.hasOtherOpenRecord,
+            Boolean::class.java,
+            userId,
+            recordId
+        ) ?: false
 
     fun update(id: Long, checkedInAt: Instant, checkedOutAt: Instant?): Int =
         jdbc.update(
-            """
-                UPDATE attendance_records
-                SET checked_in_at = ?, checked_out_at = ?
-                WHERE id = ?
-            """.trimIndent(),
+            queries.attendance.update,
             Timestamp.from(checkedInAt),
             checkedOutAt?.let { Timestamp.from(it) },
             id
         )
 
-    fun delete(id: Long): Int = jdbc.update("DELETE FROM attendance_records WHERE id = ?", id)
+    fun delete(id: Long): Int = jdbc.update(queries.attendance.delete, id)
 }

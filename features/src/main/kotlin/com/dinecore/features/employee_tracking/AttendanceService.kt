@@ -2,11 +2,12 @@ package com.dinecore.features.employee_tracking
 
 import com.dinecore.features.login.AppUser
 import com.dinecore.features.login.UserRepository
-import org.springframework.dao.DuplicateKeyException
-import org.springframework.http.HttpStatus
+import com.dinecore.features.util.Outcome
+import com.dinecore.features.util.OutcomeErrorCode
+import com.dinecore.features.util.failure
+import com.dinecore.features.util.success
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
 
 @Service
@@ -14,59 +15,63 @@ class AttendanceService(
     private val attendance: AttendanceRepository,
     private val users: UserRepository
 ) {
-    fun listOwn(userId: String): List<AttendanceRecord> = attendance.findOwn(findUser(userId).id)
+    fun listOwn(userId: String): Outcome<List<AttendanceRecord>> =
+        findUser(userId)?.let { success(attendance.findOwn(it.id)) }
+            ?: failure(OutcomeErrorCode.NOT_FOUND, "User not found")
 
     @Transactional
-    fun checkIn(userId: String): AttendanceRecord {
+    fun checkIn(userId: String): Outcome<AttendanceRecord> {
         val user = findUser(userId)
+            ?: return failure(OutcomeErrorCode.NOT_FOUND, "User not found")
         if (attendance.hasOpenRecord(user.id)) {
-            throw ResponseStatusException(HttpStatus.CONFLICT, "You are already checked in")
+            return failure(OutcomeErrorCode.CONFLICT, "You are already checked in")
         }
-        try {
-            attendance.checkIn(user.id)
-        } catch (exception: DuplicateKeyException) {
-            throw ResponseStatusException(HttpStatus.CONFLICT, "You are already checked in", exception)
+        if (attendance.checkIn(user.id) == 0) {
+            return failure(OutcomeErrorCode.CONFLICT, "You are already checked in")
         }
-        return attendance.findOwn(user.id).first()
+        return attendance.findOwn(user.id).firstOrNull()
+            ?.let(::success)
+            ?: failure(OutcomeErrorCode.INTERNAL_SERVER_ERROR, "Check-in was recorded but could not be loaded")
     }
 
     @Transactional
-    fun checkOut(userId: String): AttendanceRecord {
+    fun checkOut(userId: String): Outcome<AttendanceRecord> {
         val user = findUser(userId)
+            ?: return failure(OutcomeErrorCode.NOT_FOUND, "User not found")
         if (attendance.checkOut(user.id) == 0) {
-            throw ResponseStatusException(HttpStatus.CONFLICT, "There is no active check-in")
+            return failure(OutcomeErrorCode.CONFLICT, "There is no active check-in")
         }
-        return attendance.findOwn(user.id).first()
+        return attendance.findOwn(user.id).firstOrNull()
+            ?.let(::success)
+            ?: failure(OutcomeErrorCode.INTERNAL_SERVER_ERROR, "Check-out was recorded but could not be loaded")
     }
 
-    fun listAll(): List<AttendanceRecord> = attendance.findAll()
+    fun listAll(): Outcome<List<AttendanceRecord>> = success(attendance.findAll())
 
     @Transactional
-    fun updateRecord(id: Long, checkedInAt: Instant, checkedOutAt: Instant?) {
+    fun updateRecord(id: Long, checkedInAt: Instant, checkedOutAt: Instant?): Outcome<Unit> {
         if (checkedOutAt != null && checkedOutAt.isBefore(checkedInAt)) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Check-out must not be before check-in")
+            return failure(OutcomeErrorCode.BAD_REQUEST, "Check-out must not be before check-in")
         }
-        if (attendance.findById(id) == null) {
-            throw ResponseStatusException(HttpStatus.NOT_FOUND, "Attendance record not found")
+        val existing = attendance.findById(id)
+            ?: return failure(OutcomeErrorCode.NOT_FOUND, "Attendance record not found")
+        if (checkedOutAt == null && attendance.hasOtherOpenRecord(existing.userId, id)) {
+            return failure(OutcomeErrorCode.CONFLICT, "The user already has an open attendance record")
         }
-        try {
-            attendance.update(id, checkedInAt, checkedOutAt)
-        } catch (exception: DuplicateKeyException) {
-            throw ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "The user already has an open attendance record",
-                exception
-            )
+        return if (attendance.update(id, checkedInAt, checkedOutAt) == 0) {
+            failure(OutcomeErrorCode.NOT_FOUND, "Attendance record not found")
+        } else {
+            success(Unit)
         }
     }
 
     @Transactional
-    fun deleteRecord(id: Long) {
+    fun deleteRecord(id: Long): Outcome<Unit> =
         if (attendance.delete(id) == 0) {
-            throw ResponseStatusException(HttpStatus.NOT_FOUND, "Attendance record not found")
+            failure(OutcomeErrorCode.NOT_FOUND, "Attendance record not found")
+        } else {
+            success(Unit)
         }
-    }
 
-    private fun findUser(userId: String): AppUser =
-        users.findByUserId(userId) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "User not found")
+    private fun findUser(userId: String): AppUser? = users.findByUserId(userId)
 }

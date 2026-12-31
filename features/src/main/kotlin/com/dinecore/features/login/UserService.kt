@@ -1,103 +1,120 @@
 package com.dinecore.features.login
-import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
-import org.springframework.dao.DuplicateKeyException
-import org.springframework.http.HttpStatus
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import com.dinecore.features.util.Outcome
+import com.dinecore.features.util.OutcomeError
+import com.dinecore.features.util.OutcomeErrorCode
+import com.dinecore.features.util.failure
+import com.dinecore.features.util.success
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.web.server.ResponseStatusException
 
 @Service
 class UserService(private val users: UserRepository, private val passwordEncoder: PasswordEncoder) {
-    fun listUsers(): List<AppUser> = users.listAll()
+    fun listUsers(): Outcome<List<AppUser>> = success(users.listAll())
 
-    fun getByUserId(userId: String): AppUser =
-        users.findByUserId(userId) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "User not found")
-
-    @Transactional
-    fun createUser(userId: String, displayName: String, password: String, role: UserRole): AppUser {
-        validatePassword(password)
-        if (users.findByUserId(userId) != null) {
-            throw ResponseStatusException(HttpStatus.CONFLICT, "User ID already exists")
-        }
-        return try {
-            users.create(userId.trim(), displayName.trim(), passwordEncoder.encode(password), role)
-        } catch (exception: DuplicateKeyException) {
-            throw ResponseStatusException(HttpStatus.CONFLICT, "User ID already exists", exception)
-        }
-    }
+    fun getByUserId(userId: String): Outcome<AppUser> =
+        users.findByUserId(userId)?.let(::success)
+            ?: failure(OutcomeErrorCode.NOT_FOUND, "User not found")
 
     @Transactional
-    fun provisionFirstAdmin(userId: String, displayName: String, password: String) {
+    fun createUser(userId: String, displayName: String, password: String, role: UserRole): Outcome<AppUser> {
         val normalizedUserId = userId.trim()
         val normalizedDisplayName = displayName.trim()
-        require(normalizedUserId.isNotEmpty() && normalizedUserId.length <= 80) {
-            "Bootstrap admin user ID must be between 1 and 80 characters"
+        if (normalizedUserId.isEmpty() || normalizedUserId.length > 80) {
+            return failure(OutcomeErrorCode.BAD_REQUEST, "User ID must be between 1 and 80 characters")
         }
-        require(normalizedDisplayName.isNotEmpty() && normalizedDisplayName.length <= 160) {
-            "Bootstrap admin display name must be between 1 and 160 characters"
+        if (normalizedDisplayName.isEmpty() || normalizedDisplayName.length > 160) {
+            return failure(OutcomeErrorCode.BAD_REQUEST, "Display name must be between 1 and 160 characters")
         }
-        validatePassword(password)
-        if (users.countAdmins() > 0) return
+        validatePassword(password)?.let { return Outcome.Failure(it) }
         if (users.findByUserId(normalizedUserId) != null) {
-            throw IllegalStateException("Bootstrap admin user ID is already assigned to a non-admin account")
+            return failure(OutcomeErrorCode.CONFLICT, "User ID already exists")
         }
-        try {
-            users.create(normalizedUserId, normalizedDisplayName, passwordEncoder.encode(password), UserRole.ADMIN)
-        } catch (exception: DuplicateKeyException) {
-            throw IllegalStateException("Could not provision the bootstrap admin account", exception)
+        return users.create(normalizedUserId, normalizedDisplayName, passwordEncoder.encode(password), role)
+            ?.let(::success)
+            ?: failure(OutcomeErrorCode.CONFLICT, "User ID already exists")
+    }
+
+    @Transactional
+    fun provisionFirstAdmin(userId: String, displayName: String, password: String): Outcome<Unit> {
+        val normalizedUserId = userId.trim()
+        val normalizedDisplayName = displayName.trim()
+        if (normalizedUserId.isEmpty() || normalizedUserId.length > 80) {
+            return failure(OutcomeErrorCode.BAD_REQUEST, "Bootstrap admin user ID must be between 1 and 80 characters")
+        }
+        if (normalizedDisplayName.isEmpty() || normalizedDisplayName.length > 160) {
+            return failure(
+                OutcomeErrorCode.BAD_REQUEST,
+                "Bootstrap admin display name must be between 1 and 160 characters"
+            )
+        }
+        validatePassword(password)?.let { return Outcome.Failure(it) }
+        if (users.countAdmins() > 0) return success(Unit)
+        if (users.findByUserId(normalizedUserId) != null) {
+            return failure(
+                OutcomeErrorCode.CONFLICT,
+                "Bootstrap admin user ID is already assigned to a non-admin account"
+            )
+        }
+        return if (
+            users.create(
+                normalizedUserId,
+                normalizedDisplayName,
+                passwordEncoder.encode(password),
+                UserRole.ADMIN
+            ) != null
+        ) {
+            success(Unit)
+        } else {
+            failure(OutcomeErrorCode.CONFLICT, "Could not provision the bootstrap admin account")
         }
     }
 
     @Transactional
-    fun updateRole(id: Long, role: UserRole) {
-        val target = findById(id)
+    fun updateRole(id: Long, role: UserRole): Outcome<Unit> {
+        val target = users.findById(id)
+            ?: return failure(OutcomeErrorCode.NOT_FOUND, "User not found")
         if (target.active && target.role == UserRole.ADMIN && role != UserRole.ADMIN && users.countActiveAdmins() <= 1) {
-            throw ResponseStatusException(HttpStatus.CONFLICT, "At least one active admin account must remain")
+            return failure(OutcomeErrorCode.CONFLICT, "At least one active admin account must remain")
         }
-        users.updateRole(id, role)
+        return updateResult(users.updateRole(id, role))
     }
 
     @Transactional
-    fun updateActive(id: Long, active: Boolean) {
-        val target = findById(id)
+    fun updateActive(id: Long, active: Boolean): Outcome<Unit> {
+        val target = users.findById(id)
+            ?: return failure(OutcomeErrorCode.NOT_FOUND, "User not found")
         if (!active && target.active && target.role == UserRole.ADMIN && users.countActiveAdmins() <= 1) {
-            throw ResponseStatusException(HttpStatus.CONFLICT, "At least one active admin account must remain")
+            return failure(OutcomeErrorCode.CONFLICT, "At least one active admin account must remain")
         }
-        users.updateActive(id, active)
+        return updateResult(users.updateActive(id, active))
     }
 
     @Transactional
-    fun resetPassword(id: Long, password: String) {
-        validatePassword(password)
-        findById(id)
-        users.updatePassword(id, passwordEncoder.encode(password))
+    fun resetPassword(id: Long, password: String): Outcome<Unit> {
+        validatePassword(password)?.let { return Outcome.Failure(it) }
+        if (users.findById(id) == null) return failure(OutcomeErrorCode.NOT_FOUND, "User not found")
+        return updateResult(users.updatePassword(id, passwordEncoder.encode(password)))
     }
 
-    private fun findById(id: Long): AppUser =
-        users.findById(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "User not found")
+    private fun updateResult(updatedRows: Int): Outcome<Unit> =
+        if (updatedRows == 0) failure(OutcomeErrorCode.NOT_FOUND, "User not found") else success(Unit)
 
-    private fun validatePassword(password: String) {
+    private fun validatePassword(password: String): OutcomeError? {
         if (password.length < 12) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must be at least 12 characters")
+            return OutcomeError(OutcomeErrorCode.BAD_REQUEST, "Password must be at least 12 characters")
         }
         if (password.toByteArray(Charsets.UTF_8).size > 72) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must not exceed 72 UTF-8 bytes")
+            return OutcomeError(OutcomeErrorCode.BAD_REQUEST, "Password must not exceed 72 UTF-8 bytes")
         }
+        return null
     }
 }
 
 @Service
 class RestaurantSettingsService(
-    @org.springframework.beans.factory.annotation.Value("\${dine.restaurant-name}") private val restaurantName: String
+    @Value("\${dine.restaurant-name}") private val restaurantName: String
 ) {
     fun restaurantName(): String = restaurantName
-}
-
-@Configuration
-class PasswordConfiguration {
-    @Bean
-    fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder()
 }
