@@ -1,0 +1,71 @@
+CREATE TABLE IF NOT EXISTS attendance_records (
+  id BIGSERIAL NOT NULL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES app_users(id),
+  checked_in_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  checked_out_at TIMESTAMP WITH TIME ZONE,
+  CHECK (checked_out_at IS NULL OR checked_out_at >= checked_in_at)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_attendance_record_per_user
+  ON attendance_records (user_id)
+  WHERE checked_out_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS attendance_records_user_time_idx
+  ON attendance_records (user_id, checked_in_at DESC);
+
+checkIn:
+INSERT INTO attendance_records (user_id)
+SELECT ?
+WHERE NOT EXISTS (
+  SELECT 1 FROM attendance_records WHERE user_id = ? AND checked_out_at IS NULL
+)
+ON CONFLICT DO NOTHING
+RETURNING id;
+
+hasOpenRecord:
+SELECT EXISTS(
+  SELECT 1 FROM attendance_records WHERE user_id = ? AND checked_out_at IS NULL
+);
+
+checkOut:
+UPDATE attendance_records
+SET checked_out_at = CURRENT_TIMESTAMP
+WHERE user_id = ? AND checked_out_at IS NULL
+RETURNING id;
+
+findOwn:
+SELECT a.id, u.user_id, u.display_name, a.checked_in_at, a.checked_out_at
+FROM attendance_records a
+JOIN app_users u ON u.id = a.user_id
+WHERE a.user_id = ?
+ORDER BY a.checked_in_at DESC;
+
+findAll:
+SELECT a.id, u.user_id, u.display_name, a.checked_in_at, a.checked_out_at
+FROM attendance_records a
+JOIN app_users u ON u.id = a.user_id
+ORDER BY a.checked_in_at DESC;
+
+findById:
+SELECT a.id, a.user_id AS user_db_id, u.user_id, u.display_name, a.checked_in_at, a.checked_out_at
+FROM attendance_records a
+JOIN app_users u ON u.id = a.user_id
+WHERE a.id = ?;
+
+hasOtherOpenRecord:
+SELECT EXISTS(
+  SELECT 1 FROM attendance_records
+  WHERE user_id = (SELECT id FROM app_users WHERE user_id = ?)
+    AND id <> ? AND checked_out_at IS NULL
+);
+
+update:
+UPDATE attendance_records
+SET checked_in_at = ?, checked_out_at = ?
+WHERE id = ?
+RETURNING id;
+
+delete:
+DELETE FROM attendance_records
+WHERE id = ?
+RETURNING id;

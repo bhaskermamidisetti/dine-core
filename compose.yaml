@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: dinecore
+      POSTGRES_USER: dinecore
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-dinecore-dev-only}
+    ports:
+      - "5432:5432"
+    volumes:
+      - dinecore-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dinecore -d dinecore"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/dinecore
+      DB_USER: dinecore
+      DB_PASSWORD: ${DB_PASSWORD:-dinecore-dev-only}
+      BOOTSTRAP_ADMIN_USER_ID: ${BOOTSTRAP_ADMIN_USER_ID:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-dinecore-admin-dev-only}
+      BOOTSTRAP_ADMIN_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:-Local Admin}
+      SESSION_COOKIE_SECURE: "false"
+    ports:
+      - "8080:8080"
+
+volumes:
+  dinecore-postgres-data:

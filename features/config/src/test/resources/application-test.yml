@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: ${TEST_DATABASE_URL:jdbc:postgresql://localhost:5432/dinecore_test}
+    username: ${TEST_DB_USER:dinecore}
+    password: ${TEST_DB_PASSWORD:dinecore}
+    driver-class-name: org.postgresql.Driver
+dine:
+  restaurant-name: Test Restaurant
+  bootstrap-admin:
+    user-id: test-admin
+    password: test-admin-password-12
+    display-name: Test Admin
