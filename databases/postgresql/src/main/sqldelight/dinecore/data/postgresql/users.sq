@@ -1,0 +1,64 @@
+CREATE TABLE IF NOT EXISTS app_users (
+  id BIGSERIAL NOT NULL PRIMARY KEY,
+  user_id VARCHAR(80) NOT NULL UNIQUE,
+  display_name VARCHAR(160) NOT NULL,
+  password_hash VARCHAR(100) NOT NULL,
+  role VARCHAR(16) NOT NULL CHECK (role IN ('ADMIN', 'EMPLOYEE')),
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+findByUserId:
+SELECT id, user_id, display_name, role, active, created_at
+FROM app_users
+WHERE user_id = ?;
+
+findById:
+SELECT id, user_id, display_name, role, active, created_at
+FROM app_users
+WHERE id = ?;
+
+findAccountByUserId:
+SELECT id, user_id, display_name, role, active, created_at, password_hash
+FROM app_users
+WHERE user_id = ?;
+
+listAll:
+SELECT id, user_id, display_name, role, active, created_at
+FROM app_users
+ORDER BY display_name, user_id;
+
+insert:
+INSERT INTO app_users (user_id, display_name, password_hash, role)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (user_id) DO NOTHING
+RETURNING id;
+
+updateRole:
+UPDATE app_users
+SET role = ?, updated_at = CURRENT_TIMESTAMP
+WHERE id = ?
+RETURNING id;
+
+updateActive:
+UPDATE app_users
+SET active = ?, updated_at = CURRENT_TIMESTAMP
+WHERE id = ?
+RETURNING id;
+
+updatePassword:
+UPDATE app_users
+SET password_hash = ?, updated_at = CURRENT_TIMESTAMP
+WHERE id = ?
+RETURNING id;
+
+countActiveAdmins:
+SELECT COUNT(*)
+FROM app_users
+WHERE role = 'ADMIN' AND active = TRUE;
+
+countAdmins:
+SELECT COUNT(*)
+FROM app_users
+WHERE role = 'ADMIN';
